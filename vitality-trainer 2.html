@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Vitality" />
+  <meta name="theme-color" content="#0f0519" />
+  <title>Vitality Trainer</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body {
+      background: linear-gradient(160deg,#0f0519 0%,#12082a 50%,#0a0f1e 100%);
+      min-height: 100vh; min-height: 100dvh;
+      color: #fff;
+      font-family: 'PingFang SC', 'Helvetica Neue', sans-serif;
+      overscroll-behavior: none;
+    }
+    input, textarea, button { font-family: inherit; }
+    input[type=range] { -webkit-appearance: none; appearance: none; height: 4px; border-radius: 4px; outline: none; margin-bottom: 12px; width: 100%; }
+    input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; cursor: pointer; }
+    ::-webkit-scrollbar { display: none; }
+    .tab-bar::-webkit-scrollbar { display: none; }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+
+<script type="text/babel">
+const { useState, useEffect, useRef } = React;
+
+const TABS = ["记录","锻炼","凯格尔","正念","趋势"];
+
+function getRatingColor(v) {
+  if (v >= 8) return "#4ade80";
+  if (v >= 5) return "#facc15";
+  return "#f87171";
+}
+function formatTime(s) {
+  const m = Math.floor(s/60), sec = s%60;
+  return `${m}:${sec.toString().padStart(2,"0")}`;
+}
+
+// ── Styles ──
+const card = {
+  background:"rgba(255,255,255,0.04)",
+  border:"1px solid rgba(255,255,255,0.08)",
+  borderRadius:16, padding:"18px 16px",
+  backdropFilter:"blur(10px)", marginBottom:0,
+};
+const sectionTitle = { color:"#fff", fontWeight:700, fontSize:16, marginBottom:14 };
+const inputStyle = {
+  width:"100%", background:"rgba(255,255,255,0.06)",
+  border:"1px solid rgba(255,255,255,0.1)", borderRadius:10,
+  color:"#fff", padding:"10px 12px", fontSize:15, marginBottom:12, outline:"none",
+};
+const pill = { border:"none", borderRadius:20, padding:"8px 16px", cursor:"pointer", fontSize:14, fontWeight:600 };
+const btnPrimary = {
+  width:"100%", border:"none", borderRadius:12, padding:13,
+  color:"#fff", fontSize:15, fontWeight:700, cursor:"pointer", marginTop:4,
+};
+const muted = { color:"#888", fontSize:14 };
+function Label({ children }) {
+  return <div style={{ color:"#aaa", fontSize:13, marginBottom:6 }}>{children}</div>;
+}
+function Chip({ icon, val, color }) {
+  return <div style={{ display:"flex", alignItems:"center", gap:4, fontSize:13, color:color||"#aaa" }}>{icon} {val}</div>;
+}
+
+// ── 记录 Tab ──
+function RecordTab({ logs, setLogs }) {
+  const today = new Date().toISOString().slice(0,10);
+  const [form, setForm] = useState({ date:today, duration:"", hardness:5, feeling:5, partner:"自己", note:"" });
+  const [saved, setSaved] = useState(false);
+
+  function submit() {
+    if (!form.duration) return;
+    const newLogs = [{ ...form, id:Date.now() }, ...logs];
+    setLogs(newLogs);
+    localStorage.setItem("vt_logs", JSON.stringify(newLogs));
+    setSaved(true);
+    setTimeout(() => setSaved(false), 1500);
+    setForm(f => ({ ...f, duration:"", note:"" }));
+  }
+
+  function deleteLog(id) {
+    const newLogs = logs.filter(l => l.id !== id);
+    setLogs(newLogs);
+    localStorage.setItem("vt_logs", JSON.stringify(newLogs));
+  }
+
+  return (
+    <div style={{ display:"flex", flexDirection:"column", gap:16 }}>
+      <div style={card}>
+        <div style={sectionTitle}>📝 新增记录</div>
+        <Label>日期</Label>
+        <input type="date" value={form.date} onChange={e=>setForm({...form,date:e.target.value})} style={inputStyle} />
+        <Label>方式</Label>
+        <div style={{ display:"flex", gap:8, marginBottom:12 }}>
+          {["自己","真人"].map(p=>(
+            <button key={p} onClick={()=>setForm({...form,partner:p})} style={{
+              ...pill, background:form.partner===p?"#e879f9":"rgba(255,255,255,0.07)",
+              color:form.partner===p?"#fff":"#aaa"
+            }}>{p}</button>
+          ))}
+        </div>
+        <Label>时长（分钟）</Label>
+        <input type="number" min="0" placeholder="例：15" value={form.duration}
+          onChange={e=>setForm({...form,duration:e.target.value})} style={inputStyle} />
+        <Label>硬度评分 {form.hardness}/10</Label>
+        <input type="range" min="1" max="10" value={form.hardness}
+          onChange={e=>setForm({...form,hardness:+e.target.value})}
+          style={{ accentColor:"#e879f9" }} />
+        <Label>整体感受 {form.feeling}/10</Label>
+        <input type="range" min="1" max="10" value={form.feeling}
+          onChange={e=>setForm({...form,feeling:+e.target.value})}
+          style={{ accentColor:"#a78bfa" }} />
+        <Label>备注（可选）</Label>
+        <textarea placeholder="记录心情、环境、状态..." value={form.note}
+          onChange={e=>setForm({...form,note:e.target.value})}
+          style={{ ...inputStyle, height:72, resize:"none" }} />
+        <button onClick={submit} style={{
+          ...btnPrimary, background:saved?"#4ade80":"linear-gradient(135deg,#e879f9,#a78bfa)"
+        }}>{saved?"✓ 已保存":"保存记录"}</button>
+      </div>
+
+      <div style={card}>
+        <div style={sectionTitle}>📋 历史记录</div>
+        {logs.length===0 && <div style={muted}>暂无记录，添加第一条吧</div>}
+        {logs.map(l=>(
+          <div key={l.id} style={{ padding:"12px 0", borderBottom:"1px solid rgba(255,255,255,0.06)" }}>
+            <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center" }}>
+              <span style={{ color:"#e879f9", fontWeight:700 }}>{l.date}</span>
+              <div style={{ display:"flex", gap:10, alignItems:"center" }}>
+                <span style={{ color:"#aaa", fontSize:13 }}>{l.partner}</span>
+                <button onClick={()=>deleteLog(l.id)} style={{
+                  background:"none", border:"none", color:"#555", cursor:"pointer", fontSize:16, padding:"0 4px"
+                }}>×</button>
+              </div>
+            </div>
+            <div style={{ display:"flex", gap:16, marginTop:6, flexWrap:"wrap" }}>
+              <Chip icon="⏱" val={`${l.duration}min`} />
+              <Chip icon="💪" val={`硬度 ${l.hardness}/10`} color={getRatingColor(l.hardness)} />
+              <Chip icon="✨" val={`感受 ${l.feeling}/10`} color={getRatingColor(l.feeling)} />
+            </div>
+            {l.note && <div style={{ color:"#888", fontSize:13, marginTop:6 }}>{l.note}</div>}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── 锻炼 Tab ──
+const PLANS = [
+  { title:"Stop-Start 训练", icon:"🔄",
+    desc:"接近高潮时停止刺激，等敏感度下降再继续，循环重复提升控制力。",
+    steps:["开始自慰刺激","接近高潮时停止","等待30秒冷却","重启刺激","重复3-5次后允许结束"],
+    color:"#e879f9" },
+  { title:"挤压技巧", icon:"🤏",
+    desc:"快要射精时用手挤压龟头冠状沟下方约30秒，帮助延迟射精。",
+    steps:["开始刺激","接近高潮时停下","拇指食指捏住龟头根部","轻压30秒直到冲动消退","继续练习"],
+    color:"#f97316" },
+  { title:"有氧训练", icon:"🏃",
+    desc:"每周3次中等强度有氧运动，改善血液循环，直接提升勃起质量。",
+    steps:["慢跑/游泳/骑行 30min","心率保持在最大心率60-70%","坚持8周见效"],
+    color:"#4ade80" },
+];
+
+function WorkoutTab() {
+  const [active, setActive] = useState(null);
+  const [step, setStep] = useState(0);
+  const [timer, setTimer] = useState(0);
+  const [running, setRunning] = useState(false);
+  const ref = useRef();
+
+  useEffect(() => {
+    if (running) ref.current = setInterval(()=>setTimer(t=>t+1),1000);
+    else clearInterval(ref.current);
+    return ()=>clearInterval(ref.current);
+  }, [running]);
+
+  function startPlan(i) { setActive(i); setStep(0); setTimer(0); setRunning(true); }
+  function next() {
+    if (step < PLANS[active].steps.length-1) setStep(s=>s+1);
+    else setRunning(false);
+  }
+
+  return (
+    <div style={{ display:"flex", flexDirection:"column", gap:16 }}>
+      {active===null ? PLANS.map((p,i)=>(
+        <div key={i} style={{ ...card, borderLeft:`3px solid ${p.color}` }}>
+          <div style={{ fontSize:20 }}>{p.icon} <span style={{ color:p.color, fontWeight:700 }}>{p.title}</span></div>
+          <div style={{ color:"#aaa", fontSize:14, margin:"8px 0 14px" }}>{p.desc}</div>
+          <button onClick={()=>startPlan(i)} style={{ ...btnPrimary, background:p.color }}>开始训练</button>
+        </div>
+      )) : (
+        <div style={card}>
+          <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center" }}>
+            <div style={{ color:PLANS[active].color, fontWeight:700, fontSize:17 }}>
+              {PLANS[active].icon} {PLANS[active].title}
+            </div>
+            <div style={{ fontFamily:"monospace", fontSize:24 }}>{formatTime(timer)}</div>
+          </div>
+          <div style={{ margin:"20px 0" }}>
+            {PLANS[active].steps.map((s,i)=>(
+              <div key={i} style={{ display:"flex", gap:12, alignItems:"center", padding:"10px 0",
+                borderBottom:"1px solid rgba(255,255,255,0.06)", opacity:i<step?0.35:1 }}>
+                <div style={{ width:28, height:28, borderRadius:"50%", flexShrink:0,
+                  background:i===step?PLANS[active].color:i<step?"#333":"rgba(255,255,255,0.08)",
+                  display:"flex", alignItems:"center", justifyContent:"center",
+                  fontSize:12, fontWeight:700, color:i<=step?"#fff":"#666" }}>
+                  {i<step?"✓":i+1}
+                </div>
+                <span style={{ color:i===step?"#fff":"#777", fontSize:15 }}>{s}</span>
+              </div>
+            ))}
+          </div>
+          {running ? (
+            <button onClick={next} style={{ ...btnPrimary, background:PLANS[active].color }}>
+              {step<PLANS[active].steps.length-1?"下一步 →":"完成训练 ✓"}
+            </button>
+          ) : (
+            <div style={{ textAlign:"center" }}>
+              <div style={{ color:"#4ade80", fontSize:18, marginBottom:12 }}>🎉 完成！用时 {formatTime(timer)}</div>
+              <button onClick={()=>setActive(null)} style={{ ...btnPrimary, background:"rgba(255,255,255,0.1)" }}>返回</button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── 凯格尔 Tab ──
+const KEGEL_MODES = [
+  { name:"入门", contract:3, relax:6, reps:10 },
+  { name:"进阶", contract:5, relax:5, reps:15 },
+  { name:"强化", contract:8, relax:4, reps:20 },
+];
+
+function KegelTab() {
+  const [mode, setMode] = useState(0);
+  const [phase, setPhase] = useState("idle");
+  const [rep, setRep] = useState(0);
+  const [countdown, setCountdown] = useState(KEGEL_MODES[0].contract);
+  const ref = useRef();
+  const m = KEGEL_MODES[mode];
+
+  function start() { setRep(0); setPhase("contract"); setCountdown(m.contract); }
+
+  useEffect(() => {
+    if (phase==="idle"||phase==="done") return;
+    ref.current = setInterval(()=>{
+      setCountdown(c=>{
+        if (c<=1) {
+          if (phase==="contract") { setPhase("relax"); return m.relax; }
+          else {
+            setRep(r=>{
+              const next=r+1;
+              if (next>=m.reps) { setPhase("done"); return 0; }
+              setPhase("contract");
+              return next;
+            });
+            return m.contract;
+          }
+        }
+        return c-1;
+      });
+    },1000);
+    return ()=>clearInterval(ref.current);
+  }, [phase, m]);
+
+  const isContract = phase==="contract";
+  const progress = phase==="contract" ? (m.contract-countdown)/m.contract
+    : phase==="relax" ? (m.relax-countdown)/m.relax : 0;
+  const r=78, circ=2*Math.PI*r;
+
+  return (
+    <div style={{ display:"flex", flexDirection:"column", gap:16 }}>
+      <div style={card}>
+        <div style={sectionTitle}>⚡ 模式选择</div>
+        <div style={{ display:"flex", gap:8 }}>
+          {KEGEL_MODES.map((km,i)=>(
+            <button key={i} onClick={()=>{ setMode(i); setPhase("idle"); }} style={{
+              ...pill, flex:1,
+              background:mode===i?"#a78bfa":"rgba(255,255,255,0.07)",
+              color:mode===i?"#fff":"#aaa"
+            }}>{km.name}</button>
+          ))}
+        </div>
+        <div style={{ color:"#888", fontSize:13, marginTop:10 }}>
+          收缩 {m.contract}s → 放松 {m.relax}s × {m.reps} 次
+        </div>
+      </div>
+
+      <div style={{ ...card, textAlign:"center" }}>
+        <svg width={180} height={180} style={{ margin:"8px auto", display:"block" }}>
+          <circle cx={90} cy={90} r={r} fill="none" stroke="rgba(255,255,255,0.07)" strokeWidth={10}/>
+          <circle cx={90} cy={90} r={r} fill="none"
+            stroke={isContract?"#e879f9":"#a78bfa"} strokeWidth={10}
+            strokeDasharray={circ} strokeDashoffset={circ*(1-progress)}
+            strokeLinecap="round" transform="rotate(-90 90 90)"
+            style={{ transition:"stroke-dashoffset 1s linear, stroke 0.3s" }}/>
+          <text x={90} y={82} textAnchor="middle" fill="#fff" fontSize={38} fontWeight="700" fontFamily="monospace">
+            {phase==="idle"?"—":phase==="done"?"✓":countdown}
+          </text>
+          <text x={90} y={112} textAnchor="middle" fill="#aaa" fontSize={16}>
+            {phase==="idle"?"准备":phase==="done"?"完成":isContract?"收缩":"放松"}
+          </text>
+        </svg>
+        <div style={{ color:"#888", fontSize:14, marginBottom:16 }}>
+          {phase!=="idle"&&phase!=="done"&&`第 ${rep+1} / ${m.reps} 次`}
+          {phase==="done"&&<span style={{color:"#4ade80"}}>太棒了！完成 {m.reps} 次</span>}
+        </div>
+        {phase==="idle"||phase==="done" ? (
+          <button onClick={start} style={{ ...btnPrimary, background:"linear-gradient(135deg,#e879f9,#a78bfa)" }}>
+            {phase==="done"?"再练一组":"开始"}
+          </button>
+        ) : (
+          <button onClick={()=>{ setPhase("idle"); clearInterval(ref.current); }}
+            style={{ ...btnPrimary, background:"rgba(255,255,255,0.08)" }}>停止</button>
+        )}
+      </div>
+
+      <div style={card}>
+        <div style={sectionTitle}>💡 小贴士</div>
+        {["找准肌肉：排尿中途憋住的感觉就是盆底肌",
+          "不要屏气或收缩腹部、臀部",
+          "每天2-3组，8周可见明显效果",
+          "对硬度和射精控制都有直接帮助"].map((t,i)=>(
+          <div key={i} style={{ color:"#aaa", fontSize:14, padding:"6px 0",
+            borderBottom:i<3?"1px solid rgba(255,255,255,0.05)":"none" }}>· {t}</div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── 正念 Tab ──
+const BREATHE = [
+  { name:"吸气", dur:4, color:"#e879f9" },
+  { name:"屏气", dur:4, color:"#facc15" },
+  { name:"呼气", dur:6, color:"#a78bfa" },
+  { name:"屏气", dur:2, color:"#60a5fa" },
+];
+
+function MindfulTab() {
+  const [running, setRunning] = useState(false);
+  const [pi, setPi] = useState(0);
+  const [countdown, setCountdown] = useState(BREATHE[0].dur);
+  const [cycles, setCycles] = useState(0);
+  const ref = useRef();
+
+  useEffect(()=>{
+    if (!running) return;
+    ref.current = setInterval(()=>{
+      setCountdown(c=>{
+        if (c<=1) {
+          setPi(p=>{
+            const next=(p+1)%BREATHE.length;
+            if (next===0) setCycles(cy=>cy+1);
+            setCountdown(BREATHE[next].dur);
+            return next;
+          });
+          return BREATHE[(pi+1)%BREATHE.length].dur;
+        }
+        return c-1;
+      });
+    },1000);
+    return ()=>clearInterval(ref.current);
+  },[running,pi]);
+
+  const ph=BREATHE[pi];
+  const prog=running?(ph.dur-countdown)/ph.dur:0;
+  const scale=pi===0?0.7+prog*0.5:pi===1?1.2:pi===2?1.2-prog*0.5:0.7;
+
+  function toggle() {
+    if (!running) { setPi(0); setCountdown(BREATHE[0].dur); setCycles(0); }
+    setRunning(!running);
+  }
+
+  return (
+    <div style={{ display:"flex", flexDirection:"column", gap:16 }}>
+      <div style={{ ...card, textAlign:"center" }}>
+        <div style={sectionTitle}>🌬 4-4-6-2 呼吸法</div>
+        <div style={{ color:"#888", fontSize:13, marginBottom:20 }}>
+          性行为前3-5分钟练习，激活副交感神经，减少焦虑
+        </div>
+        <div style={{ position:"relative", width:180, height:180, margin:"0 auto 20px" }}>
+          <div style={{
+            position:"absolute", inset:0, borderRadius:"50%",
+            background:`radial-gradient(circle, ${ph.color}33, ${ph.color}08)`,
+            border:`2px solid ${ph.color}44`,
+            transform:`scale(${scale})`,
+            transition:"transform 1s ease, background 0.5s",
+          }}/>
+          <div style={{ position:"absolute", inset:0, display:"flex", flexDirection:"column",
+            alignItems:"center", justifyContent:"center" }}>
+            <div style={{ fontSize:42, fontFamily:"monospace", fontWeight:700 }}>
+              {running?countdown:"•"}
+            </div>
+            <div style={{ fontSize:16, color:ph.color, fontWeight:600, marginTop:4 }}>
+              {running?ph.name:"准备"}
+            </div>
+          </div>
+        </div>
+        {running&&<div style={{ color:"#888", fontSize:14, marginBottom:16 }}>已完成 {cycles} 个循环</div>}
+        <button onClick={toggle} style={{
+          ...btnPrimary, background:running?"rgba(255,255,255,0.08)":"linear-gradient(135deg,#e879f9,#a78bfa)"
+        }}>{running?"暂停":"开始呼吸"}</button>
+      </div>
+
+      <div style={card}>
+        <div style={sectionTitle}>💭 认知重构</div>
+        {[["表现焦虑来源","把性行为当成「考试」，关注结果而非过程"],
+          ["重构目标","享受当下的感受，而非评判硬度和时长"],
+          ["真人vs自己","真人场景兴奋感更强，射得快是正常的适应过程"],
+          ["进步节奏","真人经验越多，焦虑自然降低，无需苛求自己"],
+        ].map(([t,d],i)=>(
+          <div key={i} style={{ padding:"10px 0", borderBottom:i<3?"1px solid rgba(255,255,255,0.05)":"none" }}>
+            <div style={{ color:"#e879f9", fontSize:13, fontWeight:600 }}>{t}</div>
+            <div style={{ color:"#aaa", fontSize:14, marginTop:3 }}>{d}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── 趋势 Tab ──
+function TrendTab({ logs }) {
+  if (logs.length<2) return (
+    <div style={card}>
+      <div style={sectionTitle}>📈 数据趋势</div>
+      <div style={muted}>至少添加2条记录后可查看趋势图</div>
+    </div>
+  );
+
+  const recent=[...logs].reverse().slice(-10);
+  const maxDur=Math.max(...recent.map(l=>+l.duration||0));
+  const avg=(key)=>(recent.reduce((a,l)=>a+(+l[key]||0),0)/recent.length).toFixed(1);
+
+  return (
+    <div style={{ display:"flex", flexDirection:"column", gap:16 }}>
+      <div style={{ display:"flex", gap:10 }}>
+        {[{label:"平均时长",val:`${avg("duration")}min`,color:"#e879f9"},
+          {label:"平均硬度",val:`${avg("hardness")}/10`,color:"#a78bfa"},
+          {label:"平均感受",val:`${avg("feeling")}/10`,color:"#4ade80"},
+        ].map(s=>(
+          <div key={s.label} style={{ ...card, flex:1, padding:"14px 10px", textAlign:"center" }}>
+            <div style={{ color:s.color, fontSize:18, fontWeight:700 }}>{s.val}</div>
+            <div style={{ color:"#888", fontSize:11, marginTop:4 }}>{s.label}</div>
+          </div>
+        ))}
+      </div>
+
+      <div style={card}>
+        <div style={sectionTitle}>⏱ 时长趋势（近{recent.length}次）</div>
+        <div style={{ display:"flex", gap:6, alignItems:"flex-end", height:100 }}>
+          {recent.map((l,i)=>(
+            <div key={i} style={{ flex:1, display:"flex", flexDirection:"column", alignItems:"center", gap:4 }}>
+              <div style={{ fontSize:9, color:"#888" }}>{l.duration}m</div>
+              <div style={{ width:"100%", borderRadius:4,
+                height:maxDur>0?`${(+l.duration/maxDur)*72}px`:"4px",
+                background:l.partner==="真人"?"#e879f9":"#a78bfa" }}/>
+              <div style={{ fontSize:9, color:"#555" }}>{l.date.slice(5)}</div>
+            </div>
+          ))}
+        </div>
+        <div style={{ display:"flex", gap:12, marginTop:10 }}>
+          {[["#e879f9","真人"],["#a78bfa","自己"]].map(([c,l])=>(
+            <div key={l} style={{ display:"flex", alignItems:"center", gap:6, fontSize:12, color:"#aaa" }}>
+              <div style={{ width:10, height:10, borderRadius:2, background:c }}/> {l}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div style={card}>
+        <div style={sectionTitle}>💪 硬度 & 感受趋势</div>
+        <div style={{ display:"flex", gap:6, alignItems:"flex-end", height:100 }}>
+          {recent.map((l,i)=>(
+            <div key={i} style={{ flex:1, display:"flex", gap:2, alignItems:"flex-end", height:"100%" }}>
+              <div style={{ flex:1, borderRadius:3, background:"#a78bfa", height:`${l.hardness*10}%` }}/>
+              <div style={{ flex:1, borderRadius:3, background:"#4ade80", height:`${l.feeling*10}%` }}/>
+            </div>
+          ))}
+        </div>
+        <div style={{ display:"flex", gap:12, marginTop:10 }}>
+          {[["#a78bfa","硬度"],["#4ade80","感受"]].map(([c,l])=>(
+            <div key={l} style={{ display:"flex", alignItems:"center", gap:6, fontSize:12, color:"#aaa" }}>
+              <div style={{ width:10, height:10, borderRadius:2, background:c }}/> {l}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── App ──
+function App() {
+  const [tab, setTab] = useState(0);
+  const [logs, setLogs] = useState(()=>{
+    try { return JSON.parse(localStorage.getItem("vt_logs")||"[]"); } catch { return []; }
+  });
+
+  return (
+    <div style={{ minHeight:"100vh", minHeight:"100dvh",
+      background:"linear-gradient(160deg,#0f0519 0%,#12082a 50%,#0a0f1e 100%)" }}>
+      {/* Header */}
+      <div style={{ padding:"env(safe-area-inset-top, 16px) 16px 0",
+        paddingTop:`max(env(safe-area-inset-top), 20px)`,
+        background:"linear-gradient(180deg,rgba(232,121,249,0.08),transparent)" }}>
+        <div style={{ fontSize:10, letterSpacing:3, color:"#e879f9", textTransform:"uppercase", marginBottom:4 }}>
+          性健康训练
+        </div>
+        <div style={{ fontSize:24, fontWeight:800, letterSpacing:-0.5 }}>Vitality Trainer</div>
+      </div>
+
+      {/* Tab Bar */}
+      <div className="tab-bar" style={{ display:"flex", gap:4, padding:"14px 16px 0",
+        overflowX:"auto", scrollbarWidth:"none" }}>
+        {TABS.map((t,i)=>(
+          <button key={i} onClick={()=>setTab(i)} style={{
+            border:"none", borderRadius:20, padding:"8px 16px", whiteSpace:"nowrap",
+            cursor:"pointer", fontSize:13, fontWeight:600,
+            background:tab===i?"linear-gradient(135deg,#e879f9,#a78bfa)":"rgba(255,255,255,0.07)",
+            color:tab===i?"#fff":"#888",
+          }}>{t}</button>
+        ))}
+      </div>
+
+      {/* Content */}
+      <div style={{ padding:16, paddingBottom:"env(safe-area-inset-bottom, 24px)",
+        maxWidth:480, margin:"0 auto" }}>
+        <div style={{ display:"flex", flexDirection:"column", gap:16 }}>
+          {tab===0&&<RecordTab logs={logs} setLogs={setLogs}/>}
+          {tab===1&&<WorkoutTab/>}
+          {tab===2&&<KegelTab/>}
+          {tab===3&&<MindfulTab/>}
+          {tab===4&&<TrendTab logs={logs}/>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
